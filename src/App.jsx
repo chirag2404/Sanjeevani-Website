@@ -65,6 +65,7 @@ function App() {
       
       {activePage === 'home' && <HomePage onNavigate={setActivePage} />}
       {activePage === 'departments' && <DepartmentsPage onSelectDepartment={(dept) => { setActiveDepartment(dept); setActivePage('staff'); setSelectedId(null); }} />}
+      {activePage === 'patient-portal' && <PatientPortalPage patients={patients} />}
       {activePage === 'staff' && (
         <main className="site-content-wrapper">
           <div className="dash">
@@ -74,6 +75,7 @@ function App() {
         activeDepartment={activeDepartment}
         onSelect={setSelectedId}
         onAddPatient={() => { setEditPatientId(null); setAddPatientModalOpen(true); }}
+        onSwitchWard={setActiveDepartment}
       />
       <div className="main">
         <Topbar
@@ -190,7 +192,7 @@ function StatusBadge({ status }) {
   return <span className={`badge ${map[status] || 'badge-stable'}`}>{label[status] || status}</span>;
 }
 
-function Sidebar({ patients, selectedId, onSelect, onAddPatient, activeDepartment }) {
+function Sidebar({ patients, selectedId, onSelect, onAddPatient, activeDepartment, onSwitchWard }) {
   return (
     <div className="sidebar">
       <div className="logo">
@@ -206,7 +208,20 @@ function Sidebar({ patients, selectedId, onSelect, onAddPatient, activeDepartmen
           <div className="logo-sub">Staff Module App</div>
         </div>
       </div>
-      <div className="ward-label">{activeDepartment} — Staff Portal</div>
+      
+      <div className="ward-switcher" style={{ padding: '0.5rem 1.25rem', marginBottom: '0.5rem' }}>
+         <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Current Wing</label>
+         <select
+            value={activeDepartment}
+            onChange={(e) => onSwitchWard(e.target.value)}
+            style={{ width: '100%', padding: '0.65rem 0.5rem', marginTop: '0.4rem', borderRadius: '8px', border: '1px solid var(--color-border)', cursor: 'pointer', fontFamily: 'inherit', fontWeight: '600', color: 'var(--color-text-main)', background: '#f8fafc', outline: 'none' }}
+         >
+             <option>General Ward</option><option>Cardiology</option><option>Neurology</option>
+             <option>Intensive Care Unit (ICU)</option><option>Orthopedics</option><option>Pediatrics</option>
+             <option>Physiotherapy</option><option>Smart Pharmacy</option>
+         </select>
+      </div>
+
       <div className="patient-list">
         {patients.length > 0 ? patients.map((p, i) => {
           const c = avatarColors[i % avatarColors.length];
@@ -745,13 +760,14 @@ function HistoryTab({ patient, onLogAdmin }) {
 
 function DepartmentsPage({ onSelectDepartment }) {
   const depts = [
-    { title: "Cardiology", desc: "Heart & Vascular Center", head: "Dr. A. Sharma" },
-    { title: "Neurology", desc: "Brain & Spine Surgery", head: "Dr. M. Patel" },
-    { title: "Intensive Care Unit (ICU)", desc: "Critical Care & Trauma", head: "Dr. S. Reddy" },
-    { title: "Orthopedics", desc: "Bone & Joint Center", head: "Dr. K. Singh" },
-    { title: "Pediatrics", desc: "Children's Health & Nursery", head: "Dr. R. Desai" },
-    { title: "Physiotherapy", desc: "Rehabilitation & Mobility", head: "Dr. L. Fernandez" },
-    { title: "Smart Pharmacy", desc: "Automated Dispensing Lab", head: "Eng. V. Kumar" }
+    { title: "General Ward", desc: "Standard Patient Admissions", head: "Dr. P. Kumar", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="6" width="18" height="12" rx="2" ry="2"/><path d="M3 12h18"/><path d="M8 6v6"/><path d="M16 6v6"/></svg>) },
+    { title: "Cardiology", desc: "Heart & Vascular Center", head: "Dr. A. Sharma", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>) },
+    { title: "Neurology", desc: "Brain & Spine Surgery", head: "Dr. M. Patel", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 3a7 7 0 0 0-7 7v4"/><path d="M19 10a7 7 0 0 0-7-7"/><circle cx="12" cy="11" r="3"/><path d="M12 14v7"/><path d="M9 18h6"/></svg>) },
+    { title: "Intensive Care Unit (ICU)", desc: "Critical Care & Trauma", head: "Dr. S. Reddy", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>) },
+    { title: "Orthopedics", desc: "Bone & Joint Center", head: "Dr. K. Singh", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M3 15v4c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2v-4M17 9l-5 5-5-5M12 12V3"/></svg>) },
+    { title: "Pediatrics", desc: "Children's Health & Nursery", head: "Dr. R. Desai", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="7" r="4"/><path d="M5 22v-5l7-4 7 4v5"/></svg>) },
+    { title: "Physiotherapy", desc: "Rehabilitation & Mobility", head: "Dr. L. Fernandez", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="5" r="3"/><path d="m14.5 10.5-2-2-4 4"/><path d="M14 14.5 12 17l-3-1"/></svg>) },
+    { title: "Smart Pharmacy", desc: "Automated Dispensing Lab", head: "Eng. V. Kumar", icon: (<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>) }
   ];
 
   return (
@@ -764,7 +780,7 @@ function DepartmentsPage({ onSelectDepartment }) {
           {depts.map((d, i) => (
              <div key={i} className="dept-card glass-panel" onClick={() => onSelectDepartment(d.title)}>
                 <div className="dept-icon">
-                   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                   {d.icon}
                 </div>
                 <h3>{d.title}</h3>
                 <p>{d.desc}</p>
@@ -816,6 +832,92 @@ function HomePage({ onNavigate }) {
           <h3>3. Smart Dispensing</h3>
           <p>Automated hardware verifies the encrypted payload and dispenses precise doses.</p>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PatientPortalPage({ patients }) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterWard, setFilterWard] = useState('All Wards');
+
+  const filteredPatients = patients.filter(p => {
+    const matchesSearch = (p.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || p.id.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesWard = filterWard === 'All Wards' || p.department === filterWard;
+    return matchesSearch && matchesWard;
+  });
+
+  return (
+    <div className="registry-page">
+      <div className="registry-header-area">
+        <div>
+          <h1 className="gradient-text" style={{ fontSize: '2.5rem', marginBottom: '0.5rem', textAlign: 'left', backgroundSize: '200% auto' }}>Global Patient Registry</h1>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '1.1rem' }}>Real-time cross-department monitoring and medication tracking.</p>
+        </div>
+        <div className="registry-controls">
+          <div className="search-box glass-panel">
+             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+             <input type="text" placeholder="Search by patient name..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+          </div>
+          <select value={filterWard} onChange={(e) => setFilterWard(e.target.value)} className="ward-filter glass-panel">
+             <option>All Wards</option><option>General Ward</option><option>Cardiology</option><option>Neurology</option>
+             <option>Intensive Care Unit (ICU)</option><option>Orthopedics</option><option>Pediatrics</option>
+             <option>Physiotherapy</option><option>Smart Pharmacy</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="registry-table-container glass-panel">
+        <table className="registry-table">
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th>Department</th>
+              <th>Status</th>
+              <th>Active Prescriptions</th>
+              <th>Doses Administered</th>
+              <th>Admitted On</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredPatients.length > 0 ? filteredPatients.map((p) => {
+               const givenCount = p.history ? p.history.filter(h => h.action === 'GIVEN').length : 0;
+               const missedCount = p.history ? p.history.filter(h => h.action === 'MISSED').length : 0;
+               return (
+                  <tr key={p.id}>
+                     <td>
+                       <div className="reg-patient">
+                         <div className="reg-avatar">{getInitials(p.name || 'Unknown')}</div>
+                         <div>
+                            <div className="reg-name">{p.name}</div>
+                            <div className="reg-sub">Age: {p.age} | Bed: {p.bed || 'N/A'}</div>
+                         </div>
+                       </div>
+                     </td>
+                     <td><span className="badge badge-obs" style={{ backgroundColor: 'rgba(125, 211, 252, 0.15)', color: '#0284c7' }}>{p.department}</span></td>
+                     <td><StatusBadge status={p.status || 'stable'} /></td>
+                     <td>
+                        <div className="reg-meds">
+                           <span className="med-count">{p.dosages ? p.dosages.length : 0} Active</span>
+                           <div className="med-list">{p.dosages?.map(d => d.medName).join(', ') || 'None'}</div>
+                        </div>
+                     </td>
+                     <td>
+                        <div className="reg-doses">
+                           <span className="dose-success">{givenCount} Given</span>
+                           {missedCount > 0 && <span className="dose-missed">• {missedCount} Missed</span>}
+                        </div>
+                     </td>
+                     <td style={{ color: 'var(--color-text-muted)', fontSize: '13px', fontWeight: '500' }}>
+                        {p.date}
+                     </td>
+                  </tr>
+               )
+            }) : (
+               <tr><td colSpan="6" className="empty-state">No patients matching this criteria.</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );
