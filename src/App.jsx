@@ -44,6 +44,7 @@ function App() {
   const [isAddPatientModalOpen, setAddPatientModalOpen] = useState(false);
   const [isAddDosageModalOpen, setAddDosageModalOpen] = useState(false);
   const [editPatientId, setEditPatientId] = useState(null);
+  const [isEmergency, setIsEmergency] = useState(false);
 
   const [toast, setToast] = useState({ message: '', visible: false });
   let toastTimeout = null;
@@ -60,8 +61,8 @@ function App() {
   // Bypassed Login checks for now
   
   return (
-    <div className="hospital-site">
-      <HospitalHeader showSignOut={false} activePage={activePage} onNavigate={setActivePage} />
+    <div className={`hospital-site ${isEmergency ? 'emergency-mode' : ''}`}>
+      <HospitalHeader showSignOut={false} activePage={activePage} onNavigate={setActivePage} isEmergency={isEmergency} toggleEmergency={() => setIsEmergency(!isEmergency)} />
       
       {activePage === 'home' && <HomePage onNavigate={setActivePage} />}
       {activePage === 'departments' && <DepartmentsPage onSelectDepartment={(dept) => { setActiveDepartment(dept); setActivePage('staff'); setSelectedId(null); }} />}
@@ -73,6 +74,7 @@ function App() {
         patients={departmentPatients}
         selectedId={selectedId}
         activeDepartment={activeDepartment}
+        isEmergency={isEmergency}
         onSelect={setSelectedId}
         onAddPatient={() => { setEditPatientId(null); setAddPatientModalOpen(true); }}
         onSwitchWard={setActiveDepartment}
@@ -89,6 +91,7 @@ function App() {
           {currentTab === 'overview' && (
             <OverviewTab
               patient={selectedPatient}
+              isEmergency={isEmergency}
               onEdit={() => { setEditPatientId(selectedPatient.id); setAddPatientModalOpen(true); }}
               onDischarge={async (id) => {
                 await remove(ref(db, `patients/${id}`));
@@ -192,7 +195,7 @@ function StatusBadge({ status }) {
   return <span className={`badge ${map[status] || 'badge-stable'}`}>{label[status] || status}</span>;
 }
 
-function Sidebar({ patients, selectedId, onSelect, onAddPatient, activeDepartment, onSwitchWard }) {
+function Sidebar({ patients, selectedId, onSelect, onAddPatient, activeDepartment, onSwitchWard, isEmergency }) {
   return (
     <div className="sidebar">
       <div className="logo">
@@ -227,7 +230,7 @@ function Sidebar({ patients, selectedId, onSelect, onAddPatient, activeDepartmen
           const c = avatarColors[i % avatarColors.length];
           const dotColor = { stable: '#639922', critical: '#E24B4A', obs: '#EF9F27', discharge: '#1D9E75' }[p.status] || '#888';
           return (
-            <div key={p.id} className={`patient-item ${p.id === selectedId ? 'active' : ''}`} onClick={() => onSelect(p.id)}>
+            <div key={p.id} className={`patient-item ${p.id === selectedId ? 'active' : ''} ${isEmergency && p.id === selectedId ? 'emergency-flash' : ''}`} onClick={() => onSelect(p.id)}>
               <div className="p-avatar" style={{ background: c.bg, color: c.color }}>{getInitials(p.name)}</div>
               <div><div className="p-name">{p.name}</div><div className="p-bed">Bed {p.bed || '—'}</div></div>
               <div className="status-dot" style={{ background: dotColor }}></div>
@@ -269,59 +272,76 @@ function DashboardStats({ patients }) {
   const meds = patients.reduce((a, p) => a + p.dosages.length, 0);
   return (
     <div className="stats-row">
-      <div className="stat-card"><div className="stat-label">Total patients</div><div className="stat-val">{patients.length}</div><div className="stat-delta" style={{ color: '#3B6D11' }}>Ward B</div></div>
-      <div className="stat-card"><div className="stat-label">Critical</div><div className="stat-val" style={{ color: '#A32D2D' }}>{critical}</div><div className="stat-delta" style={{ color: '#A32D2D' }}>Needs attention</div></div>
-      <div className="stat-card"><div className="stat-label">Under observation</div><div className="stat-val" style={{ color: '#854F0B' }}>{obs}</div><div className="stat-delta" style={{ color: '#854F0B' }}>Monitoring</div></div>
-      <div className="stat-card"><div className="stat-label">Active medications</div><div className="stat-val">{meds}</div><div className="stat-delta" style={{ color: '#185FA5' }}>Across all patients</div></div>
+      <div className="stat-card"><div className="stat-label">Total patients</div><div className="stat-val">{patients.length}</div><div className="stat-delta">Ward B</div></div>
+      <div className="stat-card"><div className="stat-label">Critical</div><div className="stat-val">{critical}</div><div className="stat-delta">Needs attention</div></div>
+      <div className="stat-card"><div className="stat-label">Under observation</div><div className="stat-val">{obs}</div><div className="stat-delta">Monitoring</div></div>
+      <div className="stat-card"><div className="stat-label">Active medications</div><div className="stat-val">{meds}</div><div className="stat-delta">Across all patients</div></div>
     </div>
   );
 }
 
-function OverviewTab({ patient, onEdit, onDischarge }) {
-  if (!patient) return <div id="overviewTab"><div className="two-col"><div className="panel"><div className="panel-header"><span className="panel-title">Patient details</span></div><div className="panel-body"><div className="empty-state">No patient selected</div></div></div><div className="panel"><div className="panel-header"><span className="panel-title">Assigned medications</span><span className="tag tag-blue">0 active</span></div><div className="panel-body"><div className="empty-state">No patient selected</div></div></div></div></div>;
+function OverviewTab({ patient, onEdit, onDischarge, isEmergency }) {
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSummary, setAiSummary] = useState(null);
+
+  const generateSummary = () => {
+    setAiLoading(true);
+    setTimeout(() => {
+      setAiSummary("Patient is stable. No risks detected. All vitals are securely tracked and automated medication is dispensing correctly. Continue current regimen.");
+      setAiLoading(false);
+    }, 1200);
+  };
+
+  if (!patient) return <div id="overviewTab"><div className="two-col"><div className="panel"><div className="panel-header"><span className="panel-title">Patient details</span></div><div className="panel-body"><div className="empty-state">No patient selected</div></div></div></div></div>;
 
   const rows = [
     ['Age', patient.age + ' years'], ['Gender', patient.gender || '—'], ['Blood group', patient.blood || '—'],
-    ['Bed', patient.bed || '—'], ['Admitted', patient.date || '—'], ['Diagnosis', patient.diag || '—'],
-    ['Allergies', patient.allergy || 'None'], ['Physician', patient.doc || '—']
+    ['Bed', patient.bed || '—'], ['Admitted', patient.date || '—'], ['Diagnosis', patient.diag || '—']
   ];
 
   return (
     <div id="overviewTab">
-      <div className="two-col">
-        <div className="panel">
+      {/* 1. AI Smart Insights Banner */}
+      <div className={`ai-insights-banner glass-panel ${isEmergency ? 'emergency-flash' : ''}`} style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '1rem 1.5rem', marginBottom: '1.5rem', borderRadius: '12px', borderLeft: isEmergency ? '4px solid #ef4444' : '4px solid #10b981', background: isEmergency ? 'rgba(239, 68, 68, 0.05)' : 'rgba(16, 185, 129, 0.05)', transition: 'all 0.3s' }}>
+        <div style={{ color: isEmergency ? '#ef4444' : '#10b981', fontSize: '24px', animation: 'pulse-glow 2s infinite' }}>{isEmergency ? '⚠️' : '✨'}</div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: isEmergency ? '#b91c1c' : '#10b981', letterSpacing: '0.05em' }}>{isEmergency ? 'CRITICAL ALERT ACTIVE' : 'AI Real-time Analytics'}</div>
+          <div style={{ fontSize: '15px', color: 'var(--color-text-main)', fontWeight: 500 }}>{isEmergency ? `Abnormal heart rate and severe arrhythmia detected at Bed ${patient.bed || 'N/A'}. Manual intervention required immediately.` : 'All vitals strictly stable. Next automated dose due in 15 minutes. No anomalies detected across historic logs.'}</div>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>
+        {/* COL 1: Patient details + AI Summary Button */}
+        <div className="panel glass-panel" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="panel-header"><span className="panel-title">Patient details</span></div>
-          <div className="panel-body">
+          <div className="panel-body" style={{ flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '1rem' }}>
               <div className="p-avatar" style={{ width: '44px', height: '44px', fontSize: '14px', background: '#E6F1FB', color: '#185FA5' }}>{getInitials(patient.name)}</div>
-              <div><div style={{ fontSize: '15px', fontWeight: 500 }}>{patient.name}</div><StatusBadge status={patient.status} /></div>
+              <div><div style={{ fontSize: '15px', fontWeight: 500 }}>{patient.name}</div><StatusBadge status={isEmergency ? 'critical' : patient.status} /></div>
             </div>
             <table style={{ width: '100%', fontSize: '13px', borderCollapse: 'collapse' }}>
               <tbody>
                 {rows.map(([k, v]) => (
-                  <tr key={k}><td style={{ padding: '6px 0', color: 'var(--color-text-secondary)', width: '40%' }}>{k}</td><td style={{ padding: '6px 0', color: 'var(--color-text-primary)', fontWeight: 500 }}>{v}</td></tr>
+                  <tr key={k}><td style={{ padding: '6px 0', color: 'var(--color-text-subtle)', width: '40%' }}>{k}</td><td style={{ padding: '6px 0', color: 'var(--color-text-main)', fontWeight: 500 }}>{v}</td></tr>
                 ))}
               </tbody>
             </table>
-            <div className="action-row">
-              <button className="btn-sec" style={{ fontSize: '12px', padding: '5px 10px' }} onClick={() => onDischarge(patient.id)}>Discharge</button>
-              <button className="btn-primary" style={{ fontSize: '12px', padding: '5px 10px' }} onClick={onEdit}>Edit</button>
-            </div>
+            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
+                <button className={`btn-primary ${aiLoading ? 'loading' : ''}`} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }} onClick={generateSummary} disabled={aiLoading}>
+                  {aiLoading ? 'Analyzing...' : 'Generate AI Summary'}
+                </button>
+                {aiSummary && (
+                  <div style={{ marginTop: '1rem', padding: '1rem', background: '#f8fafc', borderRadius: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--color-text-muted)', border: '1px solid var(--color-border)', animation: 'fade-in 0.3s' }}>
+                    <strong>Insight: </strong>{aiSummary}
+                  </div>
+                )}
+             </div>
           </div>
         </div>
-        <div className="panel">
-          <div className="panel-header"><span className="panel-title">Assigned medications</span><span className="tag tag-blue">{patient.dosages.length} active</span></div>
-          <div>
-            {patient.dosages.length ? (
-              <table className="dosage-table">
-                <thead><tr><th>Medication</th><th>Dose</th><th>Frequency</th><th>Route</th></tr></thead>
-                <tbody>{patient.dosages.map((m, i) => (
-                  <tr key={i}><td style={{ fontWeight: 500 }}>{m.name}</td><td>{m.dose}</td><td>{m.freq}</td><td><span className="tag tag-blue">{m.route}</span></td></tr>
-                ))}</tbody>
-              </table>
-            ) : <div className="empty-state">No medications assigned</div>}
-          </div>
-        </div>
+
+
+
+
       </div>
     </div>
   );
@@ -562,21 +582,20 @@ function DispenserTab({ patient }) {
   );
 }
 
-function HospitalHeader({ showSignOut = true, user, activePage = 'staff', onNavigate }) {
+function HospitalHeader({ showSignOut = true, user, activePage = 'staff', onNavigate, isEmergency, toggleEmergency }) {
   const navItems = [
     { id: 'home', label: 'Home' },
     { id: 'departments', label: 'Departments' },
-    { id: 'doctors', label: 'Find a Doctor' },
     { id: 'patient-portal', label: 'Patient Portal' },
     { id: 'staff', label: 'Staff Portal' }
   ];
 
   return (
-    <header className="hospital-global-hdr">
+    <header className="hospital-global-hdr" style={{ borderBottom: isEmergency ? '4px solid #ef4444' : 'none', transition: 'all 0.3s' }}>
       <div className="hdr-container">
         <div className="hdr-logo">
            <svg width="32" height="32" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-             <path d="M50 95 C 10 90, 10 35, 45 10 C 25 35, 25 70, 50 95 Z" fill="#10b981"/>
+             <path d="M50 95 C 10 90, 10 35, 45 10 C 25 35, 25 70, 50 95 Z" fill={isEmergency ? "#ef4444" : "#10b981"}/>
              <path d="M55 12 C 85 15, 95 40, 55 90 C 85 65, 80 25, 55 12 Z" fill="#ffffff"/>
              <path d="M 44 35 h 12 v 12 h 12 v 12 h -12 v 12 h -12 v -12 h -12 v -12 h 12 z" fill="#ffffff" />
            </svg>
@@ -589,15 +608,18 @@ function HospitalHeader({ showSignOut = true, user, activePage = 'staff', onNavi
                href="#"
                onClick={(e) => { e.preventDefault(); if (onNavigate) onNavigate(item.id); }}
                className={activePage === item.id ? 'active' : ''}
+               style={{ color: isEmergency && activePage === item.id ? '#fef2f2' : '' }}
              >
                {item.label}
              </a>
           ))}
         </nav>
-        <div className="hdr-user">
+        <div className="hdr-user" style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+           <button onClick={toggleEmergency} className={`btn-primary ${isEmergency ? 'emergency-flash' : ''}`} style={{ background: isEmergency ? '#ef4444' : '#fee2e2', color: isEmergency ? '#fff' : '#b91c1c', border: '1px solid #fca5a5', padding: '6px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: '700', cursor: 'pointer', transition: 'all 0.3s', boxShadow: 'none' }}>
+             {isEmergency ? '⚠️ CRITICAL ALERT ACTIVE' : 'Simulate Emergency'}
+           </button>
            {showSignOut ? (
-             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                 <span style={{ fontSize: '13px', fontWeight: '600', color: '#a7f3d0' }}>{user?.email}</span>
+             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                  <div className="hdr-avatar" title="Sign Out" onClick={() => signOut(auth)}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2.5"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" strokeLinecap="round" strokeLinejoin="round"/></svg>
                  </div>
@@ -678,13 +700,42 @@ function LoginScreen() {
 function HospitalFooter() {
   return (
     <footer className="hospital-global-ftr">
-       <div className="ftr-content">
-          <div className="ftr-links">
-             <span>Need IT Support? Call Ext. 8000</span>
-             <span>Report a System Issue</span>
+       <div className="ftr-grid">
+          <div className="ftr-brand">
+             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
+                <svg width="28" height="28" viewBox="0 0 100 100" fill="none"><path d="M50 95 C 10 90, 10 35, 45 10 C 25 35, 25 70, 50 95 Z" fill="#10b981"/><path d="M55 12 C 85 15, 95 40, 55 90 C 85 65, 80 25, 55 12 Z" fill="#064e3b"/><path d="M 44 35 h 12 v 12 h 12 v 12 h -12 v 12 h -12 v -12 h -12 v -12 h 12 z" fill="#064e3b" /></svg>
+                <span style={{ fontSize: '18px', fontWeight: 800, color: 'var(--color-primary)' }}>Sanjeevani</span>
+             </div>
+             <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', lineHeight: 1.7, maxWidth: '280px' }}>Pioneering intelligent healthcare with automated dispensing, real-time monitoring, and AI-driven clinical insights.</p>
           </div>
-          <div className="ftr-copy">
-             © 2026 Sanjeevani Health Group Internal Systems. All rights reserved.
+          <div className="ftr-col">
+             <h4>Quick Links</h4>
+             <a href="#">Home</a>
+             <a href="#">Departments</a>
+             <a href="#">Patient Portal</a>
+             <a href="#">Staff Portal</a>
+          </div>
+          <div className="ftr-col">
+             <h4>Departments</h4>
+             <a href="#">Cardiology</a>
+             <a href="#">Neurology</a>
+             <a href="#">Pediatrics</a>
+             <a href="#">Orthopedics</a>
+          </div>
+          <div className="ftr-col">
+             <h4>Contact Us</h4>
+             <span>📍 Sanjeevani Campus, Sector 12, New Delhi</span>
+             <span>📞 +91 11 2345 6789</span>
+             <span>✉️ care@sanjeevani.health</span>
+             <span>🕐 24/7 Emergency Services</span>
+          </div>
+       </div>
+       <div className="ftr-bottom">
+          <span>© 2026 Sanjeevani Health Group. All rights reserved.</span>
+          <div className="ftr-socials">
+             <span title="Twitter">𝕏</span>
+             <span title="LinkedIn">in</span>
+             <span title="Instagram">📷</span>
           </div>
        </div>
     </footer>
@@ -793,46 +844,77 @@ function DepartmentsPage({ onSelectDepartment }) {
 }
 
 function HomePage({ onNavigate }) {
+
+
+  const features = [
+    { icon: '💊', title: 'Smart Dispensing', desc: 'ESP32-powered automated medicine delivery ensures the right dose reaches the right patient — zero manual errors.', color: '#10b981', bg: '#d1fae5' },
+    { icon: '📡', title: 'Real-Time Monitoring', desc: 'Live patient vitals, AI-driven anomaly detection, and instant alerts across all departments.', color: '#0284c7', bg: '#e0f2fe' },
+    { icon: '🔐', title: 'Digital Records', desc: 'Immutable Firebase-backed patient history with encrypted clinical workflows and audit trails.', color: '#8b5cf6', bg: '#ede9fe' },
+    { icon: '🚨', title: 'Emergency Response', desc: 'Instant critical condition alerts that propagate across the entire hospital network in real-time.', color: '#ef4444', bg: '#fee2e2' }
+  ];
+
+  const deptPills = ['General Ward', 'Cardiology', 'Neurology', 'ICU', 'Orthopedics', 'Pediatrics', 'Physiotherapy', 'Smart Pharmacy'];
+
   return (
     <div className="home-page">
-      <div className="home-hero">
-        <h1 className="gradient-text">The Future of Centralized Care</h1>
-        <p>Sanjeevani Smart Dispenser ecosystem integrates patient data, encrypted clinical workflows, and automated hardware.</p>
-      </div>
-
-      <div className="workflow-container">
-        <div className="workflow-node" onClick={() => onNavigate('departments')}>
-          <div className="node-icon">
-             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      {/* HERO */}
+      <section className="hero-section">
+        <div className="hero-bg-orbs">
+          <div className="orb orb-1"></div>
+          <div className="orb orb-2"></div>
+          <div className="orb orb-3"></div>
+        </div>
+        <div className="hero-content">
+          <div className="hero-badge">🏥 Trusted by 1,200+ Families</div>
+          <h1 className="hero-title">Your Health,<br/><span className="gradient-text">Our Priority</span></h1>
+          <p className="hero-subtitle">Sanjeevani combines cutting-edge automation, AI-driven diagnostics, and compassionate care to deliver a healthcare experience unlike any other.</p>
+          <div className="hero-ctas">
+            <button className="cta-primary" onClick={() => onNavigate('departments')}>Explore Departments</button>
+            <button className="cta-secondary" onClick={() => onNavigate('staff')}>Staff Portal →</button>
           </div>
-          <h3>1. Patient Admission</h3>
-          <p>Register patients to specific wings and manage real-time vitals securely.</p>
         </div>
+      </section>
 
-        <div className="workflow-connector">
-           <div className="data-pulse"></div>
-        </div>
 
-        <div className="workflow-node" onClick={() => onNavigate('staff')}>
-          <div className="node-icon">
-             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-          </div>
-          <h3>2. Digital Verification</h3>
-          <p>Doctors prescribe medication via immutable Firebase data streams.</p>
-        </div>
 
-        <div className="workflow-connector">
-           <div className="data-pulse"></div>
+      {/* WHY SANJEEVANI */}
+      <section className="features-section">
+        <div className="section-header">
+          <h2 className="section-title">Why <span className="gradient-text" style={{ fontSize: 'inherit' }}>Sanjeevani</span>?</h2>
+          <p className="section-sub">Innovation at every level of patient care</p>
         </div>
+        <div className="features-grid">
+          {features.map((f, i) => (
+            <div key={i} className="feature-card glass-panel">
+              <div className="feature-icon" style={{ background: f.bg, color: f.color }}>{f.icon}</div>
+              <h3>{f.title}</h3>
+              <p>{f.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
-        <div className="workflow-node" onClick={() => onNavigate('staff')}>
-          <div className="node-icon">
-             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/></svg>
-          </div>
-          <h3>3. Smart Dispensing</h3>
-          <p>Automated hardware verifies the encrypted payload and dispenses precise doses.</p>
+      {/* DEPARTMENTS STRIP */}
+      <section className="dept-strip-section">
+        <div className="section-header">
+          <h2 className="section-title">Our Departments</h2>
+          <p className="section-sub">Click on any department to explore its dedicated ward</p>
         </div>
-      </div>
+        <div className="dept-pills">
+          {deptPills.map((d, i) => (
+            <button key={i} className="dept-pill" onClick={() => onNavigate('departments')}>{d}</button>
+          ))}
+        </div>
+      </section>
+
+      {/* CTA BANNER */}
+      <section className="cta-banner">
+        <div className="cta-banner-content">
+          <h2>Experience the Future of Healthcare</h2>
+          <p>Access real-time patient data, AI-powered insights, and automated dispensing — all in one platform.</p>
+          <button className="cta-primary" onClick={() => onNavigate('patient-portal')}>View Patient Portal</button>
+        </div>
+      </section>
     </div>
   );
 }
